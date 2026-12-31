@@ -759,6 +759,43 @@ class DatasetIndexedTest(unittest.TestCase):
             nptest.assert_array_equal(data["time"], dates)
 
 
+@pytest.mark.parametrize("read_dates", [True, False])
+def test_ortho_dates_are_local_to_each_cell(tmp_path, read_dates):
+    grid = grids.CellGrid(np.array([1., 2., 11., 21.]), np.zeros(4),
+                          np.array([1, 1, 2, 3]))
+    dates = [pd.date_range("2020-01-01", periods=2),
+             pd.date_range("2021-01-01", periods=2),
+             pd.date_range("2022-01-01", periods=3)]
+    indices = [dates[0], dates[0], dates[1], dates[2]]
+
+    with GriddedNcOrthoMultiTs(str(tmp_path), grid, mode="w") as writer:
+        for gpi, index in enumerate(indices):
+            writer.write(gpi, pd.DataFrame({"var1": float(gpi)}, index=index))
+
+    with GriddedNcOrthoMultiTs(str(tmp_path), grid,
+                               ioclass_kws={"read_dates": read_dates}) as reader:
+        for gpi in [0, 1, 2, 3, 0]:
+            series = reader.read(gpi)
+            nptest.assert_array_equal(series.index.values, indices[gpi].values)
+            nptest.assert_array_equal(series["var1"].values, float(gpi))
+
+
+@pytest.mark.parametrize("read_dates", [True, False])
+def test_ortho_raw_time_does_not_replace_cached_dates(tmp_path, read_dates):
+    grid = grids.CellGrid(np.array([1.]), np.zeros(1), np.array([1]))
+    dates = pd.date_range("2021-01-01", periods=2)
+    with GriddedNcOrthoMultiTs(str(tmp_path), grid, mode="w") as writer:
+        writer.write(0, pd.DataFrame({"var1": [1., 2.]}, index=dates))
+
+    with GriddedNcOrthoMultiTs(str(tmp_path), grid,
+                               ioclass_kws={"read_dates": read_dates}) as reader:
+        reader.read(0)
+        direct = reader.read(0, dates_direct=True)
+        nptest.assert_array_equal(direct.index.values, reader.fid.read_time(0))
+        converted = reader.read(0, dates_direct=False)
+        nptest.assert_array_equal(converted.index.values, dates.values)
+
+
 class DatasetGriddedTsTests(unittest.TestCase):
 
     def setUp(self):

@@ -5,6 +5,7 @@ Changelog
 Unreleased changes in master branch
 ===================================
 
+- Reset cached dates when reading a different cell file to avoid reusing timestamps from a previous cell (issue `#68 <https://github.com/TUW-GEO/pynetcf/issues/68>`_).
 - Fixed a bug where the previous cell from the reader was not cleared properly. This caused empty data when a previous attempt failed.
 
 
