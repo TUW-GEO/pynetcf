@@ -1578,6 +1578,8 @@ class GriddedNcTs(GriddedTsBase):
         if self.mode == "r":
             if (self.previous_cell != cell) or self.fid is None:
                 self.close()
+                # Even equal-length time axes can cover different dates in each file.
+                self.dates = None
 
                 try:
                     self.fid = self.ioclass(filename,
@@ -1641,21 +1643,15 @@ class GriddedNcTs(GriddedTsBase):
         else:
             data = self.fid.read(self.parameters, gpi, **kwargs)
 
-        if (self.dates is None) or self.read_dates or \
-                (self.dates.size != data['time'].size):
-            if "dates_direct" in kwargs:
-                self.dates = self.fid.read_time(gpi)
-            else:
+        file_time = data.pop("time", None)
+        if kwargs.get("dates_direct", False):
+            # Raw time values must not replace the cached datetime index.
+            time = file_time if file_time is not None else self.fid.read_time(gpi)
+        else:
+            if (self.dates is None or self.read_dates or
+                    (file_time is not None and self.dates.size != file_time.size)):
                 self.dates = self.fid.read_dates(gpi)
-
-        time = self.dates
-
-        # remove time column from dataframe, only index should contain time
-        try:
-            data.pop("time")
-        except KeyError:
-            # if the time value is not found then do nothing
-            pass
+            time = self.dates
 
         ts = pd.DataFrame(data, index=time)
 
